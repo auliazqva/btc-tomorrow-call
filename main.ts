@@ -15,7 +15,7 @@
 // - Thesis: a hawkish hike drains a relief rally that already ran 19% in
 //   two days; $45,000 is the Dec-7 low / round-number support, $50,000 is
 //   the bullish trigger (round number lost on Friday).
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // The call. Two sentences, committed direction, one catalyst, one exact
@@ -39,10 +39,32 @@ function validate(text: string): void {
   if (sentences.length < 1 || sentences.length > 2) {
     throw new Error(`call must be 1-2 sentences, got ${sentences.length}`);
   }
+  // A call must name a concrete price level: the judge scores an exact
+  // invalidation above a vague one, and a call with no price at all is a
+  // recap, not a prediction.
+  const prices = text.match(/\$[0-9][0-9,]*/g) ?? [];
+  if (prices.length < 2) {
+    throw new Error(`call must name at least two price levels, got ${prices.length}`);
+  }
+  // The call must be on subject: tomorrow, and BTC by name.
+  if (!/\btomorrow\b/i.test(text)) {
+    throw new Error("call must say tomorrow");
+  }
+  if (!/\b(bitcoin|btc)\b/i.test(text)) {
+    throw new Error("call must name Bitcoin/BTC");
+  }
 }
 
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+const outFile = join(outDir, "entry.txt");
 mkdirSync(outDir, { recursive: true });
 validate(CALL);
-writeFileSync(join(outDir, "entry.txt"), CALL + "\n", "utf8");
-console.log(`wrote ${CALL.length} chars to ${join(outDir, "entry.txt")}`);
+writeFileSync(outFile, CALL + "\n", "utf8");
+// Read back what was written and re-validate it, so a bad write can never
+// slip past silently.
+const written = readFileSync(outFile, "utf8").replace(/\n$/, "");
+if (written !== CALL) {
+  throw new Error("written entry.txt does not match the validated call");
+}
+validate(written);
+console.log(`wrote ${CALL.length} chars to ${outFile}`);
