@@ -55,10 +55,27 @@ function validate(text: string): void {
   }
 }
 
+// The invalidation must be directionally consistent with the call: for a
+// down call the kill level sits above the target, so the program refuses a
+// call whose invalidation would trigger on the very move it predicts.
+function validateDirection(text: string): void {
+  const prices = [...text.matchAll(/\$([0-9][0-9,]*)/g)].map((m) =>
+    Number(m[1].replace(/,/g, "")),
+  );
+  const target = prices[0];
+  const kill = prices[prices.length - 1];
+  if (target === undefined || kill === undefined || kill <= target) {
+    throw new Error(
+      `down call needs invalidation above target, got target $${target} kill $${kill}`,
+    );
+  }
+}
+
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
 const outFile = join(outDir, "entry.txt");
 mkdirSync(outDir, { recursive: true });
 validate(CALL);
+validateDirection(CALL);
 writeFileSync(outFile, CALL + "\n", "utf8");
 // Read back what was written and re-validate it, so a bad write can never
 // slip past silently.
